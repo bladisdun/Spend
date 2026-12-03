@@ -1,4 +1,7 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:path/path.dart' as p;
@@ -6,10 +9,13 @@ import 'package:provider/provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'data/app_state.dart';
+import 'data/models.dart' show TxType;
 import 'data/reminders.dart';
 import 'data/repo.dart';
+import 'data/widget_publisher.dart';
 import 'ui/budgets_screen.dart';
 import 'ui/home_screen.dart';
+import 'ui/recurring_screen.dart';
 import 'ui/summary_screen.dart';
 import 'ui/shell_nav.dart';
 import 'ui/theme.dart';
@@ -19,9 +25,24 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('es_CO');
   final db = await openGastosDb(p.join(await getDatabasesPath(), 'gastos.db'));
-  final state = AppState(Repo(db), reminders: LocalReminderScheduler());
+  final state = AppState(Repo(db),
+      reminders: LocalReminderScheduler(), widgets: Platform.isAndroid ? HomeWidgetPublisher() : null);
   await state.init();
   runApp(ChangeNotifierProvider.value(value: state, child: const GastosApp()));
+}
+
+final navigatorKey = GlobalKey<NavigatorState>();
+
+/// Toques en los widgets de Android: wallet://add-expense y wallet://pending.
+void _handleWidgetLink(Uri? uri) {
+  final ctx = navigatorKey.currentContext;
+  if (uri == null || ctx == null || uri.scheme != 'wallet') return;
+  switch (uri.host) {
+    case 'add-expense':
+      openAdd(ctx, type: TxType.expense);
+    case 'pending':
+      openRecurringScreen(ctx);
+  }
 }
 
 class GastosApp extends StatelessWidget {
@@ -29,6 +50,7 @@ class GastosApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
+        navigatorKey: navigatorKey,
         title: 'Wallet',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
@@ -63,6 +85,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (Platform.isAndroid) {
+      // Toque en un widget: con la app cerrada (inicial) o ya abierta (stream).
+      HomeWidget.initiallyLaunchedFromHomeWidget().then(_handleWidgetLink).catchError((_) {});
+      HomeWidget.widgetClicked.listen(_handleWidgetLink, onError: (_) {});
+    }
   }
 
   @override

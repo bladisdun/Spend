@@ -6,7 +6,14 @@ import 'package:gastos/data/models.dart';
 import 'package:gastos/data/recurring.dart';
 import 'package:gastos/data/reminders.dart';
 import 'package:gastos/data/repo.dart';
+import 'package:gastos/data/widget_publisher.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class FakeWidgets implements WidgetPublisher {
+  PendingWidgetData? last;
+  @override
+  Future<void> publishPending(PendingWidgetData d) async => last = d;
+}
 
 class FakeScheduler implements ReminderScheduler {
   List<ReminderItem> last = [];
@@ -270,6 +277,25 @@ void main() {
       expect(s.dueRecurrings, isEmpty);
       expect(s.expense, 20000);
       expect(s.pendingTotal, 0); // el siguiente cobro cae el mes que viene
+    });
+
+    test('widget Por pagar: se publica al cambiar y baja al confirmar', () async {
+      final repo = Repo(await openGastosDb(inMemoryDatabasePath, singleInstance: false));
+      final pid = (await repo.pockets()).first.id!;
+      final ocio = (await repo.categories()).firstWhere((c) => c.name == 'Ocio').id!;
+      final now = DateTime.now();
+      final w = FakeWidgets();
+      final s = AppState(repo, widgets: w);
+      await s.init();
+      expect(w.last!.subtitle, 'Todo al día');
+      await s.saveRecurring(Recurring(name: 'Netflix', amount: 30000, categoryId: ocio, pocketId: pid,
+          frequency: Frequency.monthly, anchorDay: now.day, nextDue: DateTime(now.year, now.month, now.day)));
+      expect(w.last!.total, '\$30.000');
+      expect(w.last!.subtitle, '1 cobro pendiente');
+      expect(w.last!.rows.single.name, 'Netflix · Hoy');
+      await s.confirmRecurring(s.recurrings.single);
+      expect(w.last!.subtitle, 'Todo al día');
+      expect(w.last!.rows, isEmpty);
     });
 
     test('recordatorios: se programan con título claro y se piden permisos una sola vez', () async {

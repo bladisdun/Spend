@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_quick_desc">Abre Wallet directo en Nuevo gasto</string>
+    <string name="widget_pending_desc">Tus próximos cobros y suscripciones</string>
+</resources>

@@ -5,6 +5,7 @@ import 'models.dart';
 import 'recurring.dart';
 import 'reminders.dart';
 import 'repo.dart';
+import 'widget_publisher.dart';
 import 'yield.dart';
 
 final _number = NumberFormat.decimalPattern('es_CO');
@@ -20,7 +21,8 @@ String formatRate(double fraction) {
 class AppState extends ChangeNotifier {
   final Repo repo;
   final ReminderScheduler? reminders;
-  AppState(this.repo, {this.reminders});
+  final WidgetPublisher? widgets;
+  AppState(this.repo, {this.reminders, this.widgets});
 
   bool hideBalance = false;
 
@@ -222,6 +224,7 @@ class AppState extends ChangeNotifier {
       rates.putIfAbsent(r.pocketId, () => []).add(r);
     }
     notifyListeners();
+    await publishWidgets();
   }
 
   Future<void> setMonth(DateTime m) async {
@@ -345,6 +348,31 @@ class AppState extends ChangeNotifier {
     await load();
     await syncReminders();
   }
+
+  /// Cobros pendientes del mes en curso (no del mes que estés viendo), para el widget.
+  PendingWidgetData pendingWidgetData() {
+    final now = DateTime.now();
+    final from = monthStart(now);
+    final occ = <Occurrence>[];
+    for (final r in recurrings) {
+      occ.addAll(occurrencesBetween(r, from, nextMonth(from)));
+    }
+    occ.sort((a, b) => a.date.compareTo(b.date));
+    final total = occ.fold(0, (a, o) => a + o.recurring.amount);
+    return PendingWidgetData(
+      formatMoney(total),
+      occ.isEmpty
+          ? 'Todo al día'
+          : '${occ.length} ${occ.length == 1 ? 'cobro pendiente' : 'cobros pendientes'}',
+      [
+        for (final o in occ.take(3))
+          (name: '${o.recurring.name} · ${dueLabel(o.date, now)}', amount: formatMoney(o.recurring.amount)),
+      ],
+      occ.length > 3 ? 'y ${occ.length - 3} más' : null,
+    );
+  }
+
+  Future<void> publishWidgets() async => widgets?.publishPending(pendingWidgetData());
 
   /// Reprograma todos los avisos según el estado actual.
   Future<void> syncReminders() async {
