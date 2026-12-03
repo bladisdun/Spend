@@ -195,18 +195,32 @@ class CategoryDot extends StatelessWidget {
 class LimitBar extends StatelessWidget {
   final double ratio;
   final Color color;
-  const LimitBar({super.key, required this.ratio, this.color = Tk.ink});
+
+  /// Parte extra (cobros por confirmar) dibujada en tono suave tras el gasto real.
+  final double pendingRatio;
+  const LimitBar({super.key, required this.ratio, this.color = Tk.ink, this.pendingRatio = 0});
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(4),
-        child: LinearProgressIndicator(
-          value: ratio.clamp(0.0, 1.0),
-          minHeight: 6,
-          color: color,
-          backgroundColor: Tk.line,
-        ),
-      );
+  Widget build(BuildContext context) {
+    final a = ratio.clamp(0.0, 1.0);
+    final b = (ratio + pendingRatio).clamp(0.0, 1.0);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: SizedBox(
+        height: 6,
+        child: Stack(fit: StackFit.expand, children: [
+          const ColoredBox(color: Tk.line),
+          if (pendingRatio > 0)
+            FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: b,
+                child: ColoredBox(color: color.withValues(alpha: 0.35))),
+          FractionallySizedBox(
+              alignment: Alignment.centerLeft, widthFactor: a, child: ColoredBox(color: color)),
+        ]),
+      ),
+    );
+  }
 }
 
 // ---------------------------------------------------------------- Bolsillo

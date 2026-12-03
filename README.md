@@ -1,33 +1,28 @@
 # Gastos
 
-App móvil (Flutter) para registrar gastos e ingresos, con resumen, gráficos y presupuestos por categoría. Los datos se guardan localmente en el teléfono (SQLite).
+App móvil (Flutter) para llevar tus gastos personales. Todo se guarda en el teléfono (SQLite), en pesos colombianos.
 
-## Funciones
-- **Carteras y bolsillos:** organiza tu dinero por lugar (Nu, Bancolombia, efectivo, tarjeta de crédito) y divídelo en bolsillos (cajitas, CDT). Las transferencias entre bolsillos no cuentan como gasto ni ingreso.
-- **Rendimientos automáticos:** fija la tasa efectiva anual de un bolsillo y la app calcula el interés día a día; si la tasa cambia, registras la nueva y rige desde ese día. Los CDT dejan de rendir al vencer.
-- **Tarjetas de crédito:** cupo usado y disponible, día de corte y de pago. Pagarla es una transferencia desde una cuenta.
-- **Patrimonio total:** suma de todos tus bolsillos menos lo que debes.
-- Registro rápido de gastos e ingresos (monto, categoría, fecha, nota); editar y borrar con deshacer.
-- Resumen mensual: dona por categoría y barras de los últimos 6 meses.
-- Presupuestos mensuales por categoría con alerta de color (80 % y 100 %).
-- Categorías personalizables y respaldo exportar/importar en JSON.
+## Qué hace
+
+- **Registro rápido** de gastos, ingresos y transferencias.
+- **Carteras y bolsillos**: Nu, Bancolombia, efectivo, tarjetas de crédito; dentro, cajitas o CDTs con rendimiento automático según su tasa E.A. (editable cuando el banco la cambia).
+- **Suscripciones y recurrentes**: registra lo que pagas cada semana, mes, año, etc.
+  - Cada cobro **siempre se confirma a mano** ("Registrar pago" u "Omitir"); nunca se descuenta solo.
+  - Tarjeta **"Por pagar este mes"** en Inicio y acceso desde Presupuestos.
+  - Lo pendiente se suma a cada presupuesto por categoría y avisa si te vas a pasar.
+  - **Recordatorios** locales antes del cobro (por defecto 2 días antes, ajustable por suscripción). Son aproximados: Android puede retrasarlos unos minutos.
+- **Resumen** con gráficos por mes y **presupuestos** por categoría.
+- **Respaldo** exportable/importable en JSON.
 
 ## Ejecutar
-Requiere [Flutter](https://docs.flutter.dev/get-started/install) y un emulador o celular Android/iOS.
 
 ```bash
 flutter pub get
 flutter run
-```
-
-APK para instalar: `flutter build apk`
-
-## Pruebas
-```bash
 flutter test
 ```
 
-## Estructura
-- `lib/data/`: modelos, base de datos y migraciones (`repo.dart`), cálculo de rendimientos (`yield.dart`) y estado (`app_state.dart`)
-- `lib/ui/`: pantallas (inicio, carteras, agregar, resumen, presupuestos, ajustes)
-- `test/`: pruebas de datos y de interfaz
+### Notas de compilación (notificaciones)
+
+- Android: `compileSdk` 37 y *core library desugaring* están activados en `android/app/build.gradle.kts`. Si falla la compilación, instala la plataforma Android SDK 37 y ejecuta `flutter clean`.
+- iOS: el permiso de notificaciones se pide la primera vez que guardas una suscripción con aviso.

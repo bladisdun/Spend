@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'data/app_state.dart';
+import 'data/reminders.dart';
 import 'data/repo.dart';
 import 'ui/budgets_screen.dart';
 import 'ui/home_screen.dart';
@@ -18,7 +19,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('es_CO');
   final db = await openGastosDb(p.join(await getDatabasesPath(), 'gastos.db'));
-  final state = AppState(Repo(db));
+  final state = AppState(Repo(db), reminders: LocalReminderScheduler());
   await state.init();
   runApp(ChangeNotifierProvider.value(value: state, child: const GastosApp()));
 }

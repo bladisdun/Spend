@@ -198,6 +198,7 @@ class Txn {
   final int? toPocketId; // destino, solo transferencias
   final DateTime date;
   final String note;
+  final int? recurringId; // si lo generó un cobro recurrente confirmado
 
   const Txn({
     this.id,
@@ -208,6 +209,7 @@ class Txn {
     this.toPocketId,
     required this.date,
     this.note = '',
+    this.recurringId,
   });
 
   Map<String, Object?> toMap() => {
@@ -219,6 +221,7 @@ class Txn {
         'to_pocket_id': toPocketId,
         'date': date.millisecondsSinceEpoch,
         'note': note,
+        'recurring_id': recurringId,
       };
 
   factory Txn.fromMap(Map<String, Object?> m) => Txn(
@@ -230,6 +233,120 @@ class Txn {
         toPocketId: m['to_pocket_id'] as int?,
         date: DateTime.fromMillisecondsSinceEpoch(m['date'] as int),
         note: (m['note'] as String?) ?? '',
+        recurringId: m['recurring_id'] as int?,
+      );
+}
+
+enum Frequency { weekly, monthly, bimonthly, quarterly, semiannual, yearly }
+
+extension FrequencyInfo on Frequency {
+  String get label => switch (this) {
+        Frequency.weekly => 'Semanal',
+        Frequency.monthly => 'Mensual',
+        Frequency.bimonthly => 'Cada 2 meses',
+        Frequency.quarterly => 'Cada 3 meses',
+        Frequency.semiannual => 'Cada 6 meses',
+        Frequency.yearly => 'Anual',
+      };
+
+  /// Meses entre cobros; 0 en las semanales (cada 7 días).
+  int get months => switch (this) {
+        Frequency.weekly => 0,
+        Frequency.monthly => 1,
+        Frequency.bimonthly => 2,
+        Frequency.quarterly => 3,
+        Frequency.semiannual => 6,
+        Frequency.yearly => 12,
+      };
+
+  /// Cuánto pesa un cobro en un mes promedio (1 = mensual, 1/12 = anual).
+  double get monthlyFactor => this == Frequency.weekly ? 52 / 12 : 1 / months;
+}
+
+/// Gasto recurrente o suscripción. Cada cobro se confirma a mano.
+class Recurring {
+  final int? id;
+  final String name;
+  final int amount;
+  final int categoryId;
+  final int pocketId; // cuenta o tarjeta con la que se paga
+  final Frequency frequency;
+  final int anchorDay; // día del mes original (para no "correrse" tras febrero)
+  final DateTime nextDue; // próximo cobro sin confirmar
+  final DateTime? endDate; // último cobro posible, opcional
+  final int? remindDays; // días de aviso antes; null = sin aviso, 0 = el mismo día
+  final bool active;
+
+  const Recurring({
+    this.id,
+    required this.name,
+    required this.amount,
+    required this.categoryId,
+    required this.pocketId,
+    required this.frequency,
+    required this.anchorDay,
+    required this.nextDue,
+    this.endDate,
+    this.remindDays,
+    this.active = true,
+  });
+
+  Recurring copyWith({
+    String? name,
+    int? amount,
+    int? categoryId,
+    int? pocketId,
+    Frequency? frequency,
+    int? anchorDay,
+    DateTime? nextDue,
+    DateTime? endDate,
+    bool clearEnd = false,
+    int? remindDays,
+    bool clearRemind = false,
+    bool? active,
+  }) =>
+      Recurring(
+        id: id,
+        name: name ?? this.name,
+        amount: amount ?? this.amount,
+        categoryId: categoryId ?? this.categoryId,
+        pocketId: pocketId ?? this.pocketId,
+        frequency: frequency ?? this.frequency,
+        anchorDay: anchorDay ?? this.anchorDay,
+        nextDue: nextDue ?? this.nextDue,
+        endDate: clearEnd ? null : (endDate ?? this.endDate),
+        remindDays: clearRemind ? null : (remindDays ?? this.remindDays),
+        active: active ?? this.active,
+      );
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'name': name,
+        'amount': amount,
+        'category_id': categoryId,
+        'pocket_id': pocketId,
+        'frequency': frequency.name,
+        'anchor_day': anchorDay,
+        'next_due': nextDue.millisecondsSinceEpoch,
+        'end_date': endDate?.millisecondsSinceEpoch,
+        'remind_days': remindDays,
+        'active': active ? 1 : 0,
+      };
+
+  factory Recurring.fromMap(Map<String, Object?> m) => Recurring(
+        id: m['id'] as int,
+        name: m['name'] as String,
+        amount: m['amount'] as int,
+        categoryId: m['category_id'] as int,
+        pocketId: m['pocket_id'] as int,
+        frequency: Frequency.values.byName(m['frequency'] as String),
+        anchorDay: m['anchor_day'] as int,
+        nextDue: DateTime.fromMillisecondsSinceEpoch(m['next_due'] as int),
+        endDate: m['end_date'] == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(m['end_date'] as int),
+        remindDays: m['remind_days'] as int?,
+        active: (m['active'] as int) == 1,
       );
 }
 

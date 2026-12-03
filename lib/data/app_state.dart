@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:intl/intl.dart';
 
 import 'models.dart';
+import 'recurring.dart';
+import 'reminders.dart';
 import 'repo.dart';
 import 'yield.dart';
 
@@ -17,7 +19,8 @@ String formatRate(double fraction) {
 
 class AppState extends ChangeNotifier {
   final Repo repo;
-  AppState(this.repo);
+  final ReminderScheduler? reminders;
+  AppState(this.repo, {this.reminders});
 
   bool hideBalance = false;
 
@@ -32,6 +35,9 @@ class AppState extends ChangeNotifier {
   Map<int, int> budgets = {};
   Map<int, int> spent = {};
   List<MonthTotal> history = [];
+
+  List<Recurring> recurrings = [];
+  bool _askedNotificationPermission = false;
 
   List<Wallet> wallets = [];
   List<Pocket> pockets = [];
@@ -127,6 +133,51 @@ class AppState extends ChangeNotifier {
     return pockets.isEmpty ? null : pockets.first.id;
   }
 
+  // ---- Recurrentes y suscripciones ----
+  Recurring? recurringById(int id) {
+    for (final r in recurrings) {
+      if (r.id == id) return r;
+    }
+    return null;
+  }
+
+  List<Recurring> get activeRecurrings => recurrings.where((r) => r.active).toList();
+
+  /// Cobros que ya llegaron (hoy o antes) y esperan tu confirmación.
+  List<Recurring> get dueRecurrings {
+    final today = dateOnly(DateTime.now());
+    return activeRecurrings.where((r) => !dateOnly(r.nextDue).isAfter(today)).toList()
+      ..sort((a, b) => a.nextDue.compareTo(b.nextDue));
+  }
+
+  /// Cobros pendientes en el mes seleccionado (incluye los ya vencidos sin confirmar).
+  List<Occurrence> get monthOccurrences {
+    final out = <Occurrence>[];
+    for (final r in recurrings) {
+      out.addAll(occurrencesBetween(r, month, nextMonth(month)));
+    }
+    out.sort((a, b) => a.date.compareTo(b.date));
+    return out;
+  }
+
+  /// Lo que falta por pagar este mes en suscripciones y recurrentes.
+  int get pendingTotal => monthOccurrences.fold(0, (a, o) => a + o.recurring.amount);
+
+  Map<int, int> get pendingByCategory {
+    final out = <int, int>{};
+    for (final o in monthOccurrences) {
+      out[o.recurring.categoryId] = (out[o.recurring.categoryId] ?? 0) + o.recurring.amount;
+    }
+    return out;
+  }
+
+  /// Costo mensual promedio de todo lo recurrente activo.
+  int get monthlyCommitted =>
+      activeRecurrings.fold<double>(0, (a, r) => a + monthlyCost(r)).round();
+
+  int get yearlyCommitted =>
+      (activeRecurrings.fold<double>(0, (a, r) => a + monthlyCost(r)) * 12).round();
+
   // ---- Categorías ----
   Category? category(int? id) {
     if (id == null) return null;
@@ -143,12 +194,14 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     await repo.accrueYields(DateTime.now());
     await load();
+    await syncReminders();
   }
 
   /// Al volver a abrir la app: pone al día los rendimientos.
   Future<void> refreshAccrual() async {
     final n = await repo.accrueYields(DateTime.now());
     if (n > 0) await load();
+    await syncReminders();
   }
 
   Future<void> load() async {
@@ -162,6 +215,7 @@ class AppState extends ChangeNotifier {
     balances = await repo.balances();
     yieldTotals = await repo.yieldTotals();
     monthYield = await repo.yieldBetween(month, nextMonth(month));
+    recurrings = await repo.recurrings();
     final all = await repo.rates();
     rates = {};
     for (final r in all) {
@@ -258,8 +312,67 @@ class AppState extends ChangeNotifier {
     return ok;
   }
 
+  // ---- Acciones de recurrentes ----
+  /// Guarda la suscripción; pide permiso de notificaciones la primera vez que lleva aviso.
+  Future<void> saveRecurring(Recurring r) async {
+    if (r.id == null) {
+      await repo.addRecurring(r);
+    } else {
+      await repo.updateRecurring(r);
+    }
+    if (r.remindDays != null && !_askedNotificationPermission && reminders != null) {
+      _askedNotificationPermission = true;
+      await reminders!.requestPermission();
+    }
+    await load();
+    await syncReminders();
+  }
+
+  Future<void> deleteRecurring(int id) async {
+    await repo.deleteRecurring(id);
+    await load();
+    await syncReminders();
+  }
+
+  Future<void> confirmRecurring(Recurring r, {int? amount, DateTime? date}) async {
+    await repo.confirmRecurring(r, amount: amount, date: date);
+    await load();
+    await syncReminders();
+  }
+
+  Future<void> skipRecurring(Recurring r) async {
+    await repo.skipRecurring(r);
+    await load();
+    await syncReminders();
+  }
+
+  /// Reprograma todos los avisos según el estado actual.
+  Future<void> syncReminders() async {
+    final scheduler = reminders;
+    if (scheduler == null) return;
+    final now = DateTime.now();
+    final items = <ReminderItem>[];
+    for (final r in recurrings) {
+      var i = 0;
+      for (final o in upcomingReminders(r, now)) {
+        if (i >= 99) break;
+        final d = r.remindDays!;
+        final when = d == 0 ? 'hoy' : (d == 1 ? 'mañana' : 'en $d días');
+        items.add(ReminderItem(
+          id: r.id! * 100 + i,
+          when: reminderTime(o.date, d),
+          title: '${r.name} se cobra $when',
+          body: '${formatMoney(r.amount)} · ${pocketLabel(r.pocketId)}',
+        ));
+        i++;
+      }
+    }
+    await scheduler.replaceAll(items);
+  }
+
   Future<void> importBackup(String json) async {
     await repo.importJson(json);
     await load();
+    await syncReminders();
   }
 }

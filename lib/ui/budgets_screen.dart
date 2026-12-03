@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
 import '../data/models.dart';
+import 'recurring_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -87,6 +88,35 @@ class BudgetsScreen extends StatelessWidget {
                 ]),
         ),
         children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Tk.s4, vertical: Tk.s1),
+            child: Material(
+              color: Tk.chip,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Tk.rTile)),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(Tk.rTile),
+                onTap: () => openRecurringScreen(context),
+                child: Padding(
+                  padding: const EdgeInsets.all(Tk.s4),
+                  child: Row(children: [
+                    const Icon(Icons.autorenew),
+                    const SizedBox(width: Tk.s3),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Suscripciones y recurrentes', style: text.titleSmall),
+                        Text(
+                            s.activeRecurrings.isEmpty
+                                ? 'Registra lo que pagas cada mes'
+                                : '${formatMoney(s.monthlyCommitted)} al mes · ${formatMoney(s.pendingTotal)} por pagar',
+                            style: text.bodySmall),
+                      ]),
+                    ),
+                    const Icon(Icons.chevron_right, color: Tk.inkSoft),
+                  ]),
+                ),
+              ),
+            ),
+          ),
           const SheetTitle('Por categoría'),
           for (final c in cats) _row(context, s, c),
         ],
@@ -99,7 +129,9 @@ class BudgetsScreen extends StatelessWidget {
     final limit = s.budgets[c.id];
     final spent = s.spent[c.id] ?? 0;
     final ratio = limit == null ? 0.0 : spent / limit;
+    final pend = s.pendingByCategory[c.id] ?? 0;
     final over = limit != null && spent > limit;
+    final willOver = limit != null && !over && spent + pend > limit;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Tk.s4, vertical: Tk.s1),
@@ -137,8 +169,16 @@ class BudgetsScreen extends StatelessWidget {
                             Text(formatMoney(limit), style: text.titleSmall),
                           ]),
                           const SizedBox(height: Tk.s2),
-                          LimitBar(ratio: ratio, color: budgetColor(ratio)),
+                          LimitBar(ratio: ratio, color: budgetColor(ratio), pendingRatio: pend / limit),
                           const SizedBox(height: Tk.s2),
+                          if (pend > 0)
+                            Text(
+                                willOver
+                                    ? 'Con los ${formatMoney(pend)} por pagar te pasarás'
+                                    : '${formatMoney(pend)} por pagar',
+                                style: text.bodySmall?.copyWith(
+                                    color: willOver ? Tk.danger : Tk.inkSoft,
+                                    fontWeight: willOver ? FontWeight.w700 : FontWeight.w500)),
                           Text(
                               over
                                   ? 'Te pasaste ${formatMoney(spent - limit)}'

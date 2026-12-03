@@ -3,9 +3,10 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import 'models.dart';
+import 'recurring.dart';
 import 'yield.dart';
 
-const schemaVersion = 2;
+const schemaVersion = 3;
 
 const _incomeSign = "CASE type WHEN 'income' THEN amount ELSE -amount END";
 
@@ -39,6 +40,21 @@ Future<void> _createWalletTables(DatabaseExecutor db) async {
     PRIMARY KEY(pocket_id, day))''');
 }
 
+Future<void> _createRecurringTable(DatabaseExecutor db) async {
+  await db.execute('''CREATE TABLE recurring(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    category_id INTEGER NOT NULL REFERENCES categories(id),
+    pocket_id INTEGER NOT NULL REFERENCES pockets(id),
+    frequency TEXT NOT NULL,
+    anchor_day INTEGER NOT NULL,
+    next_due INTEGER NOT NULL,
+    end_date INTEGER,
+    remind_days INTEGER,
+    active INTEGER NOT NULL DEFAULT 1)''');
+}
+
 Future<void> _createTransactionsTable(DatabaseExecutor db, String name) async {
   await db.execute('''CREATE TABLE $name(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -48,7 +64,8 @@ Future<void> _createTransactionsTable(DatabaseExecutor db, String name) async {
     pocket_id INTEGER NOT NULL REFERENCES pockets(id),
     to_pocket_id INTEGER REFERENCES pockets(id),
     date INTEGER NOT NULL,
-    note TEXT NOT NULL DEFAULT '')''');
+    note TEXT NOT NULL DEFAULT '',
+    recurring_id INTEGER REFERENCES recurring(id))''');
 }
 
 /// Crea una cartera con su bolsillo por defecto. Devuelve el id del bolsillo.
@@ -77,6 +94,7 @@ Future<void> _onCreate(Database db, int v) async {
     color INTEGER NOT NULL,
     type TEXT NOT NULL)''');
   await _createWalletTables(db);
+  await _createRecurringTable(db);
   await _createTransactionsTable(db, 'transactions');
   await db.execute('CREATE INDEX idx_tx_date ON transactions(date)');
   await db.execute('''CREATE TABLE budgets(
@@ -115,6 +133,14 @@ Future<void> _onUpgrade(Database db, int from, int to) async {
     await db.execute('ALTER TABLE transactions_v2 RENAME TO transactions');
     await db.execute('CREATE INDEX idx_tx_date ON transactions(date)');
   }
+  if (from < 3) {
+    await _createRecurringTable(db);
+    // Si venía de v1 la tabla ya se recreó con esta columna.
+    final cols = await db.rawQuery('PRAGMA table_info(transactions)');
+    if (!cols.any((c) => c['name'] == 'recurring_id')) {
+      await db.execute('ALTER TABLE transactions ADD COLUMN recurring_id INTEGER');
+    }
+  }
 }
 
 Future<Database> openGastosDb(String path, {bool singleInstance = true}) => openDatabase(path,
@@ -145,7 +171,9 @@ class Repo {
   Future<bool> deleteCategory(int id) async {
     final n = Sqflite.firstIntValue(await db
         .rawQuery('SELECT COUNT(*) FROM transactions WHERE category_id = ?', [id]));
-    if ((n ?? 0) > 0) return false;
+    final r = Sqflite.firstIntValue(
+        await db.rawQuery('SELECT COUNT(*) FROM recurring WHERE category_id = ?', [id]));
+    if ((n ?? 0) > 0 || (r ?? 0) > 0) return false;
     await db.delete('budgets', where: 'category_id = ?', whereArgs: [id]);
     await db.delete('categories', where: 'id = ?', whereArgs: [id]);
     return true;
@@ -177,7 +205,9 @@ class Repo {
     final n = Sqflite.firstIntValue(await db.rawQuery(
         'SELECT COUNT(*) FROM transactions WHERE pocket_id = ? OR to_pocket_id = ?',
         [pocketId, pocketId]));
-    return (n ?? 0) > 0;
+    final r = Sqflite.firstIntValue(
+        await db.rawQuery('SELECT COUNT(*) FROM recurring WHERE pocket_id = ?', [pocketId]));
+    return (n ?? 0) > 0 || (r ?? 0) > 0;
   }
 
   /// False si algún bolsillo de la cartera tiene movimientos.
@@ -264,6 +294,56 @@ class Repo {
 
   Future<void> deleteTxn(int id) =>
       db.delete('transactions', where: 'id = ?', whereArgs: [id]);
+
+  // ---- Recurrentes y suscripciones ----
+  Future<List<Recurring>> recurrings() async =>
+      (await db.query('recurring', orderBy: 'next_due, id')).map(Recurring.fromMap).toList();
+
+  Future<int> addRecurring(Recurring r) => db.insert('recurring', r.toMap()..remove('id'));
+
+  Future<void> updateRecurring(Recurring r) =>
+      db.update('recurring', r.toMap(), where: 'id = ?', whereArgs: [r.id]);
+
+  /// Borra la suscripción; los gastos ya registrados se conservan sin enlace.
+  Future<void> deleteRecurring(int id) async {
+    await db.transaction((tx) async {
+      await tx.update('transactions', {'recurring_id': null},
+          where: 'recurring_id = ?', whereArgs: [id]);
+      await tx.delete('recurring', where: 'id = ?', whereArgs: [id]);
+    });
+  }
+
+  Future<void> _advance(DatabaseExecutor tx, Recurring r) async {
+    final next = nextOccurrence(r.nextDue, r.frequency, r.anchorDay);
+    final finished = r.endDate != null && dateOnly(next).isAfter(dateOnly(r.endDate!));
+    await tx.update(
+        'recurring', {'next_due': _ms(next), if (finished) 'active': 0},
+        where: 'id = ?', whereArgs: [r.id]);
+  }
+
+  /// Confirma el cobro pendiente: crea el gasto y pasa al siguiente cobro.
+  /// [amount] y [date] pueden diferir de lo previsto (montos variables).
+  Future<int> confirmRecurring(Recurring r, {int? amount, DateTime? date, int? pocketId}) async {
+    return db.transaction((tx) async {
+      final id = await tx.insert(
+          'transactions',
+          Txn(
+            amount: amount ?? r.amount,
+            type: TxType.expense,
+            categoryId: r.categoryId,
+            pocketId: pocketId ?? r.pocketId,
+            date: date ?? DateTime(r.nextDue.year, r.nextDue.month, r.nextDue.day, 12),
+            note: r.name,
+            recurringId: r.id,
+          ).toMap()
+            ..remove('id'));
+      await _advance(tx, r);
+      return id;
+    });
+  }
+
+  /// Salta el cobro pendiente sin registrar ningún gasto.
+  Future<void> skipRecurring(Recurring r) => db.transaction((tx) => _advance(tx, r));
 
   // ---- Presupuestos ----
   Future<Map<int, int>> budgets() async {
@@ -405,6 +485,7 @@ class Repo {
       'yields': await db.query('yields'),
       'transactions': await db.query('transactions'),
       'budgets': await db.query('budgets'),
+      'recurring': await db.query('recurring'),
     });
   }
 
@@ -433,7 +514,7 @@ class Repo {
 
     await db.transaction((tx) async {
       for (final t in [
-        'budgets', 'transactions', 'yields', 'rates', 'pockets', 'wallets', 'categories'
+        'budgets', 'transactions', 'recurring', 'yields', 'rates', 'pockets', 'wallets', 'categories'
       ]) {
         await tx.delete(t);
       }
@@ -456,6 +537,11 @@ class Repo {
         }
       } else {
         defaultPocket = await _insertWalletWithDefaultPocket(tx, _principal, 0);
+      }
+      if (data['recurring'] is List) {
+        for (final r in data['recurring'] as List) {
+          await tx.insert('recurring', row(r));
+        }
       }
       for (final r in data['transactions'] as List) {
         final m = row(r);

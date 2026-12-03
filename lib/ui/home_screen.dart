@@ -3,7 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
 import '../data/models.dart';
+import '../data/recurring.dart';
+import '../data/yield.dart' show dateOnly;
 import 'add_screen.dart';
+import 'recurring_screen.dart';
 import 'settings_screen.dart';
 import 'shell_nav.dart';
 import 'theme.dart';
@@ -77,6 +80,7 @@ class HomeScreen extends StatelessWidget {
           ]),
         ),
         children: [
+          if (s.pendingTotal > 0 || s.dueRecurrings.isNotEmpty) const _PendingTile(),
           if (s.budgetLimit > 0) const _BudgetTile(),
           if (s.monthYield >= 1) const _YieldTile(),
           SheetTitle('Movimientos',
@@ -296,6 +300,79 @@ class _YieldTile extends StatelessWidget {
         ),
         Text(s.hideBalance ? '••••' : '+${formatMoney(s.monthYield.round())}',
             style: text.titleSmall?.copyWith(color: Tk.incomeText)),
+      ]),
+    );
+  }
+}
+
+/// "Por pagar este mes": suscripciones y recurrentes que aún no se han confirmado.
+class _PendingTile extends StatelessWidget {
+  const _PendingTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final text = Theme.of(context).textTheme;
+    final occ = s.monthOccurrences;
+    final today = DateTime.now();
+    final dueNow = s.dueRecurrings;
+    final shown = occ.take(3).toList();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(Tk.s4, 0, Tk.s4, Tk.s3),
+      decoration: Tk.tile(color: Tk.chip),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(Tk.rTile),
+          onTap: () => openRecurringScreen(context),
+          child: Padding(
+            padding: const EdgeInsets.all(Tk.s4),
+            child: Row(children: [
+              const Icon(Icons.autorenew),
+              const SizedBox(width: Tk.s3),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Por pagar este mes', style: text.titleSmall),
+                  Text(
+                      dueNow.isEmpty
+                          ? '${occ.length} ${occ.length == 1 ? 'cobro pendiente' : 'cobros pendientes'}'
+                          : '${dueNow.length} ${dueNow.length == 1 ? 'espera' : 'esperan'} tu confirmación',
+                      style: text.bodySmall?.copyWith(
+                          color: dueNow.isEmpty ? Tk.inkSoft : Tk.expenseText,
+                          fontWeight: dueNow.isEmpty ? FontWeight.w500 : FontWeight.w700)),
+                ]),
+              ),
+              Text(s.hideBalance ? '••••' : formatMoney(s.pendingTotal), style: text.titleSmall),
+              const Icon(Icons.chevron_right, color: Tk.inkSoft),
+            ]),
+          ),
+        ),
+        for (final o in shown)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Tk.s4, 0, Tk.s2, Tk.s2),
+            child: Row(children: [
+              Expanded(
+                child: Text(
+                    '${o.recurring.name} · ${dueLabel(o.date, today)}',
+                    style: text.bodyMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+              if (!dateOnly(o.date).isAfter(dateOnly(today)) && o.recurring.id != null && o.date == o.recurring.nextDue)
+                TextButton(
+                  onPressed: () => showRegisterPayment(context, o.recurring),
+                  child: const Text('Registrar'),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(right: Tk.s2),
+                  child: Text(s.hideBalance ? '••••' : formatMoney(o.recurring.amount), style: text.bodyMedium),
+                ),
+            ]),
+          ),
+        if (occ.length > shown.length)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Tk.s4, 0, Tk.s4, Tk.s3),
+            child: Text('y ${occ.length - shown.length} más', style: text.bodySmall),
+          ),
+        const SizedBox(height: Tk.s2),
       ]),
     );
   }

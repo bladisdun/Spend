@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gastos/data/app_state.dart';
+import 'package:gastos/data/models.dart';
 import 'package:gastos/data/repo.dart';
 import 'package:gastos/main.dart';
 import 'package:gastos/ui/shell_nav.dart';
@@ -123,5 +124,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('El origen y el destino deben ser distintos'), findsOneWidget);
     expect(state.txns, isEmpty);
+  });
+
+  testWidgets('crear una suscripción vencida, registrarla desde Inicio y omitir otra', (tester) async {
+    final state = await _boot(tester);
+    expect(find.text('Por pagar este mes'), findsNothing);
+
+    // Se siembra vía repo: la suscripción ya venció (esperando confirmación).
+    final today = DateTime.now();
+    await tester.runAsync(() async {
+      final cat = state.categoriesOf(TxType.expense).first;
+      await state.saveRecurring(Recurring(
+        name: 'Netflix',
+        amount: 30000,
+        categoryId: cat.id!,
+        pocketId: state.suggestedPocketId!,
+        frequency: Frequency.monthly,
+        anchorDay: today.day,
+        nextDue: DateTime(today.year, today.month, today.day),
+        remindDays: null,
+      ));
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Por pagar este mes'), findsOneWidget);
+    expect(find.textContaining('Netflix'), findsWidgets);
+
+    await tester.tap(find.byIcon(Icons.autorenew).first, warnIfMissed: false);
+    await tester.ensureVisible(find.text('Por pagar este mes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Por pagar este mes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Por confirmar'), findsOneWidget);
+    await tester.tap(find.text('Registrar pago'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Registrar'));
+    await _settleDb(tester);
+
+    expect(state.expense, 30000);
+    expect(state.recurrings.single.nextDue.isAfter(today), isTrue);
+    expect(state.dueRecurrings, isEmpty);
+    expect(tester.takeException(), isNull);
   });
 }

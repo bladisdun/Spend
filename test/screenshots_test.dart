@@ -90,6 +90,19 @@ void main() {
       await repo.setBudget(id('Hogar'), 300000);
       await repo.setBudget(id('Ocio'), 200000);
 
+      Future<void> sub(String name, int amount, String cat, int pocket, Frequency f,
+              int offsetDays, {int? remind = 2}) {
+        final d = today.add(Duration(days: offsetDays));
+        return repo.addRecurring(Recurring(
+            name: name, amount: amount, categoryId: id(cat), pocketId: pocket, frequency: f,
+            anchorDay: d.day, nextDue: DateTime(d.year, d.month, d.day), remindDays: remind));
+      }
+      await sub('Netflix', 44900, 'Ocio', visa, Frequency.monthly, 0);
+      await sub('Spotify', 17900, 'Ocio', visa, Frequency.monthly, 2);
+      await sub('Arriendo', 1200000, 'Hogar', nuMain, Frequency.monthly, 5);
+      await sub('Gimnasio', 95000, 'Salud', nuMain, Frequency.monthly, -1);
+      await sub('Seguro del carro', 1800000, 'Transporte', nuMain, Frequency.yearly, 20);
+
       state = AppState(repo);
       await state.init();
     });
@@ -118,6 +131,25 @@ void main() {
     await tester.tap(find.text('Ocultar saldo'));
     await shot('1b_inicio_oculto');
     await tester.tap(find.text('Mostrar saldo'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Por pagar este mes'));
+    await shot('1c_inicio_por_pagar');
+    await tester.tap(find.text('Por pagar este mes'));
+    await shot('9_suscripciones');
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -500));
+    await shot('9b_suscripciones_scroll');
+    await tester.tap(find.text('Registrar pago').first);
+    await shot('9c_registrar_pago');
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Nueva suscripción'));
+    await shot('9d_nueva_suscripcion');
+    for (var i = 0; i < 2; i++) {
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+    }
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 900));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Ver todas'));
