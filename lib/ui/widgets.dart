@@ -211,76 +211,117 @@ class LimitBar extends StatelessWidget {
 
 // ---------------------------------------------------------------- Bolsillo
 
-/// Pieza central de Inicio: saldo dentro de un "bolsillo" con Ingresos y Gastos asomando.
+class PocketTab {
+  final String label;
+  final int value;
+  final Color color;
+  const PocketTab(this.label, this.value, this.color);
+}
+
+/// Pieza central de Inicio: patrimonio dentro de un "bolsillo" con las carteras asomando detrás.
 class PocketCard extends StatelessWidget {
-  final int balance;
-  final int income;
-  final int expense;
+  final String title;
+  final int total;
+  final List<PocketTab> tabs; // hasta 2; se dibujan detrás
   final bool hidden;
   final VoidCallback onToggleHidden;
+  final VoidCallback onSeeAll;
   const PocketCard({
     super.key,
-    required this.balance,
-    required this.income,
-    required this.expense,
+    required this.title,
+    required this.total,
+    required this.tabs,
     required this.hidden,
     required this.onToggleHidden,
+    required this.onSeeAll,
   });
 
   String _fmt(int v) => hidden ? '••••••' : formatMoney(v);
 
+  static const _step = 30.0;
+  static const _pocketHeight = 206.0;
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    Widget tab(String label, int value, Color color, double top) => Positioned(
-          top: top,
+    // Pestañas de atrás hacia adelante: "Ver todas" arriba y luego las carteras.
+    final n = tabs.length + 1;
+    final pocketTop = _step * (n - 1) + 44;
+
+    Widget tabShell(int index, Color color, Widget child, {String? semantics}) => Positioned(
+          top: _step * index,
           left: Tk.s8,
           right: Tk.s8,
           height: 84,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: Tk.s5),
-            alignment: Alignment.topCenter,
-            decoration: BoxDecoration(
+          child: Semantics(
+            button: true,
+            label: semantics,
+            child: Material(
               color: color,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.only(top: Tk.s2),
-              child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text(label, style: t.titleSmall?.copyWith(color: Tk.ink)),
-                Text(_fmt(value), style: t.titleSmall?.copyWith(color: Tk.ink)),
-              ]),
+              shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+              child: InkWell(
+                onTap: onSeeAll,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(Tk.s5, 6, Tk.s5, 0),
+                  child: Align(alignment: Alignment.topCenter, child: child),
+                ),
+              ),
             ),
           ),
         );
 
     return Semantics(
       container: true,
-      label: hidden
-          ? 'Balance del mes oculto'
-          : 'Balance del mes ${formatMoney(balance)}. Ingresos ${formatMoney(income)}. Gastos ${formatMoney(expense)}',
+      label: hidden ? '$title oculto' : '$title ${formatMoney(total)}',
       child: SizedBox(
-        height: 288,
+        height: pocketTop + _pocketHeight,
         child: Stack(children: [
-          tab('Ingresos', income, Tk.income, 0),
-          tab('Gastos', expense, Tk.expense, 34),
+          tabShell(
+            0,
+            Tk.chip,
+            SizedBox(
+              height: _step - 6,
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Text('Ver todas', style: t.titleSmall?.copyWith(color: Tk.inkSoft)),
+                const Icon(Icons.chevron_right, size: 18, color: Tk.inkSoft),
+              ]),
+            ),
+            semantics: 'Ver todas las carteras',
+          ),
+          for (var i = 0; i < tabs.length; i++)
+            tabShell(
+              i + 1,
+              tabs[i].color,
+              SizedBox(
+                height: _step - 6,
+                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Flexible(
+                      child: Text(tabs[i].label,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.titleSmall?.copyWith(color: Tk.ink))),
+                  const SizedBox(width: Tk.s2),
+                  Text(_fmt(tabs[i].value), style: t.titleSmall?.copyWith(color: Tk.ink)),
+                ]),
+              ),
+              semantics: '${tabs[i].label} ${hidden ? 'oculto' : formatMoney(tabs[i].value)}',
+            ),
           Positioned(
-            top: 74,
+            top: pocketTop,
             left: 0,
             right: 0,
-            bottom: 0,
+            height: _pocketHeight,
             child: CustomPaint(
               painter: _PocketPainter(),
               child: Padding(
                 padding: const EdgeInsets.all(Tk.s6),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text('Balance del mes',
+                  Text(title,
                       style: t.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.92))),
                   const SizedBox(height: Tk.s1),
                   FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(_fmt(balance),
-                        style: t.headlineLarge?.copyWith(color: Colors.white)),
+                    child: Text(_fmt(total), style: t.headlineLarge?.copyWith(color: Colors.white)),
                   ),
                   const SizedBox(height: Tk.s4),
                   OutlinedButton.icon(

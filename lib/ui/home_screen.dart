@@ -5,6 +5,7 @@ import '../data/app_state.dart';
 import '../data/models.dart';
 import 'add_screen.dart';
 import 'settings_screen.dart';
+import 'shell_nav.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -42,12 +43,23 @@ class HomeScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(Tk.s4, Tk.s2, Tk.s4, Tk.s5),
           child: Column(children: [
             PocketCard(
-              balance: s.balance,
-              income: s.income,
-              expense: s.expense,
+              title: 'Patrimonio total',
+              total: s.totalBalance,
+              tabs: [
+                for (var i = 0; i < s.wallets.length && i < 2; i++)
+                  PocketTab(s.wallets[i].name, s.balanceOfWallet(s.wallets[i]),
+                      i == 0 ? Tk.warn : Tk.expense),
+              ],
               hidden: s.hideBalance,
               onToggleHidden: s.toggleHideBalance,
+              onSeeAll: () => shellTab.value = ShellTab.wallets,
             ),
+            const SizedBox(height: Tk.s4),
+            Row(children: [
+              _MonthStat(label: 'Ingresos', value: s.income, color: Tk.income, hidden: s.hideBalance),
+              const SizedBox(width: Tk.s3),
+              _MonthStat(label: 'Gastos', value: s.expense, color: Tk.expense, hidden: s.hideBalance),
+            ]),
             const SizedBox(height: Tk.s4),
             Row(children: [
               Expanded(
@@ -66,6 +78,7 @@ class HomeScreen extends StatelessWidget {
         ),
         children: [
           if (s.budgetLimit > 0) const _BudgetTile(),
+          if (s.monthYield >= 1) const _YieldTile(),
           SheetTitle('Movimientos',
               trailing: s.txns.isEmpty
                   ? null
@@ -128,7 +141,18 @@ class _TxnTile extends StatelessWidget {
     final s = context.read<AppState>();
     final cat = s.category(t.categoryId);
     final isExpense = t.type == TxType.expense;
+    final isTransfer = t.type == TxType.transfer;
     final text = Theme.of(context).textTheme;
+    final multiWallet = s.wallets.length > 1;
+    final route = isTransfer
+        ? '${s.pocketLabel(t.pocketId)} → ${s.pocketLabel(t.toPocketId ?? t.pocketId)}'
+        : null;
+    final subtitle = isTransfer
+        ? route!
+        : [
+            if (t.note.isNotEmpty) cat?.name ?? '',
+            if (multiWallet) s.pocketLabel(t.pocketId),
+          ].where((e) => e.isNotEmpty).join(' · ');
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Tk.s4, vertical: Tk.s1),
@@ -156,6 +180,8 @@ class _TxnTile extends StatelessWidget {
                         amount: t.amount,
                         type: t.type,
                         categoryId: t.categoryId,
+                        pocketId: t.pocketId,
+                        toPocketId: t.toPocketId,
                         date: t.date,
                         note: t.note))),
               ));
@@ -172,26 +198,105 @@ class _TxnTile extends StatelessWidget {
                   border: Border.all(color: Tk.line),
                 ),
                 child: Row(children: [
-                  CategoryDot(cat),
+                  if (isTransfer)
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(color: Tk.chip, shape: BoxShape.circle),
+                      child: const Icon(Icons.swap_horiz, color: Tk.ink),
+                    )
+                  else
+                    CategoryDot(cat),
                   const SizedBox(width: Tk.s3),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(t.note.isNotEmpty ? t.note : (cat?.name ?? 'Sin categoría'),
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: text.titleSmall),
-                      if (t.note.isNotEmpty)
-                        Text(cat?.name ?? '', style: text.bodySmall),
+                      Text(
+                          isTransfer
+                              ? (t.note.isNotEmpty ? t.note : 'Transferencia')
+                              : (t.note.isNotEmpty ? t.note : (cat?.name ?? 'Sin categoría')),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.titleSmall),
+                      if (subtitle.isNotEmpty)
+                        Text(subtitle,
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: text.bodySmall),
                     ]),
                   ),
                   const SizedBox(width: Tk.s2),
-                  Text('${isExpense ? '-' : '+'}${formatMoney(t.amount)}',
+                  Text(
+                      '${isTransfer ? '' : (isExpense ? '-' : '+')}${formatMoney(t.amount)}',
                       style: text.titleSmall?.copyWith(
-                          color: isExpense ? Tk.ink : Tk.incomeText)),
+                          color: (isExpense || isTransfer) ? Tk.ink : Tk.incomeText)),
                 ]),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _MonthStat extends StatelessWidget {
+  final String label;
+  final int value;
+  final Color color;
+  final bool hidden;
+  const _MonthStat({required this.label, required this.value, required this.color, required this.hidden});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: Tk.s4, vertical: Tk.s3),
+        decoration: Tk.tile(),
+        child: Row(children: [
+          Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+          const SizedBox(width: Tk.s2),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('$label del mes', style: text.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+              FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(hidden ? '••••••' : formatMoney(value), style: text.titleSmall)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _YieldTile extends StatelessWidget {
+  const _YieldTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final text = Theme.of(context).textTheme;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(Tk.s4, 0, Tk.s4, Tk.s3),
+      padding: const EdgeInsets.all(Tk.s3),
+      decoration: Tk.tile(color: Tk.chip),
+      child: Row(children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(color: Tk.income.withValues(alpha: 0.25), shape: BoxShape.circle),
+          child: const Icon(Icons.trending_up, color: Tk.incomeText),
+        ),
+        const SizedBox(width: Tk.s3),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Rendimientos del mes', style: text.titleSmall),
+            Text('Según la tasa de cada bolsillo', style: text.bodySmall),
+          ]),
+        ),
+        Text(s.hideBalance ? '••••' : '+${formatMoney(s.monthYield.round())}',
+            style: text.titleSmall?.copyWith(color: Tk.incomeText)),
+      ]),
     );
   }
 }

@@ -10,14 +10,16 @@ import 'data/repo.dart';
 import 'ui/budgets_screen.dart';
 import 'ui/home_screen.dart';
 import 'ui/summary_screen.dart';
+import 'ui/shell_nav.dart';
 import 'ui/theme.dart';
+import 'ui/wallets_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('es_CO');
   final db = await openGastosDb(p.join(await getDatabasesPath(), 'gastos.db'));
   final state = AppState(Repo(db));
-  await state.load();
+  await state.init();
   runApp(ChangeNotifierProvider.value(value: state, child: const GastosApp()));
 }
 
@@ -48,22 +50,49 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
-  int _tab = 0;
-
-  static const _pages = [HomeScreen(), SummaryScreen(), BudgetsScreen()];
+class _ShellState extends State<Shell> with WidgetsBindingObserver {
+  static const _pages = [
+    HomeScreen(),
+    WalletsScreen(),
+    SummaryScreen(),
+    BudgetsScreen(),
+  ];
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: IndexedStack(index: _tab, children: _pages),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: (i) => setState(() => _tab = i),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
-            NavigationDestination(icon: Icon(Icons.pie_chart_outline), selectedIcon: Icon(Icons.pie_chart), label: 'Resumen'),
-            NavigationDestination(icon: Icon(Icons.flag_outlined), selectedIcon: Icon(Icons.flag), label: 'Presupuestos'),
-          ],
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Al volver a la app (otro día, por ejemplo) se ponen al día los rendimientos.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      context.read<AppState>().refreshAccrual();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+        valueListenable: shellTab,
+        builder: (context, tab, _) => Scaffold(
+          body: IndexedStack(index: tab, children: _pages),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: tab,
+            onDestinationSelected: (i) => shellTab.value = i,
+            destinations: const [
+              NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
+              NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Carteras'),
+              NavigationDestination(icon: Icon(Icons.pie_chart_outline), selectedIcon: Icon(Icons.pie_chart), label: 'Resumen'),
+              NavigationDestination(icon: Icon(Icons.flag_outlined), selectedIcon: Icon(Icons.flag), label: 'Presupuestos'),
+            ],
+          ),
         ),
       );
 }
