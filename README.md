@@ -1,4 +1,4 @@
-# Gastos
+# Wallet
 
 App móvil (Flutter) para llevar tus gastos personales. Todo se guarda en el teléfono (SQLite), en pesos colombianos.
 

@@ -29,7 +29,7 @@ class GastosApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Gastos',
+        title: 'Wallet',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         themeMode: ThemeMode.light,
