@@ -28,7 +28,7 @@ Future<void> _onCreate(Database db, int v) async {
   const defaults = <Category>[
     Category(name: 'Comida', icon: 'restaurant', color: 0xFFEF6C00, type: TxType.expense),
     Category(name: 'Transporte', icon: 'bus', color: 0xFF1E88E5, type: TxType.expense),
-    Category(name: 'Hogar', icon: 'home', color: 0xFF6D4C41, type: TxType.expense),
+    Category(name: 'Hogar', icon: 'home', color: 0xFF00897B, type: TxType.expense),
     Category(name: 'Salud', icon: 'health', color: 0xFFE53935, type: TxType.expense),
     Category(name: 'Ocio', icon: 'fun', color: 0xFF8E24AA, type: TxType.expense),
     Category(name: 'Educación', icon: 'school', color: 0xFF3949AB, type: TxType.expense),

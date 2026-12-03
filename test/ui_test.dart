@@ -21,9 +21,9 @@ void main() {
     await tester.pumpWidget(
         ChangeNotifierProvider.value(value: state, child: const GastosApp()));
     await tester.pumpAndSettle();
-    expect(find.text('Aún no hay movimientos este mes.\nToca + para registrar el primero.'), findsOneWidget);
+    expect(find.textContaining('Aún no hay movimientos este mes'), findsOneWidget);
 
-    await tester.tap(find.byType(FloatingActionButton));
+    await tester.tap(find.text('Gasto'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '25000');
     await tester.tap(find.text('Comida'));
@@ -38,8 +38,7 @@ void main() {
 
     await tester.tap(find.text('Resumen'));
     await tester.pumpAndSettle();
-    expect(find.text('100%'), findsNothing); // formato "monto · 100%"
-    expect(find.textContaining('100%'), findsOneWidget);
+    expect(find.text('100%'), findsWidgets); // etiqueta del anillo y tarjeta de categoría
 
     await tester.tap(find.text('Presupuestos'));
     await tester.pumpAndSettle();

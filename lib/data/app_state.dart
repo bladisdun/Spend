@@ -11,6 +11,18 @@ class AppState extends ChangeNotifier {
   final Repo repo;
   AppState(this.repo);
 
+  bool hideBalance = false;
+
+  void toggleHideBalance() {
+    hideBalance = !hideBalance;
+    notifyListeners();
+  }
+
+  /// Suma de límites y gasto de las categorías que tienen presupuesto.
+  int get budgetLimit => budgets.values.fold(0, (a, b) => a + b);
+  int get budgetSpent =>
+      budgets.keys.fold(0, (a, id) => a + (spent[id] ?? 0));
+
   DateTime month = monthStart(DateTime.now());
   List<Category> categories = [];
   List<Txn> txns = [];

@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
 import '../data/models.dart';
 import 'add_screen.dart';
 import 'settings_screen.dart';
+import 'theme.dart';
 import 'widgets.dart';
+
+void openAdd(BuildContext context, {Txn? editing, TxType type = TxType.expense}) =>
+    Navigator.push(
+        context, MaterialPageRoute(builder: (_) => AddScreen(editing: editing, initialType: type)));
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -14,77 +18,105 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final scheme = Theme.of(context).colorScheme;
+    final groups = <String, List<Txn>>{};
+    for (final t in s.txns) {
+      groups.putIfAbsent(dayLabel(t.date), () => []).add(t);
+    }
+
     return Scaffold(
       appBar: AppBar(
-        title: const MonthBar(),
-        centerTitle: true,
+        title: const MonthPill(),
+        centerTitle: false,
+        titleSpacing: Tk.s2,
         actions: [
-          IconButton(
+          RoundIconButton(
+            icon: Icons.settings_outlined,
             tooltip: 'Ajustes',
-            icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.push(
                 context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 96),
-        children: [
-          Card(
-            margin: const EdgeInsets.all(16),
-            color: scheme.primaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Balance del mes', style: Theme.of(context).textTheme.labelLarge),
-                const SizedBox(height: 4),
-                Text(formatMoney(s.balance),
-                    style: Theme.of(context)
-                        .textTheme
-                        .headlineLarge
-                        ?.copyWith(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 16),
-                Row(children: [
-                  _Stat(label: 'Ingresos', value: s.income, icon: Icons.arrow_downward, color: Colors.green.shade700),
-                  _Stat(label: 'Gastos', value: s.expense, icon: Icons.arrow_upward, color: Colors.red.shade700),
-                ]),
-              ]),
+      body: SheetPage(
+        header: Padding(
+          padding: const EdgeInsets.fromLTRB(Tk.s4, Tk.s2, Tk.s4, Tk.s5),
+          child: Column(children: [
+            PocketCard(
+              balance: s.balance,
+              income: s.income,
+              expense: s.expense,
+              hidden: s.hideBalance,
+              onToggleHidden: s.toggleHideBalance,
             ),
-          ),
+            const SizedBox(height: Tk.s4),
+            Row(children: [
+              Expanded(
+                  child: PillButton(
+                      label: 'Gasto',
+                      icon: Icons.remove_circle,
+                      onPressed: () => openAdd(context, type: TxType.expense))),
+              const SizedBox(width: Tk.s3),
+              Expanded(
+                  child: PillButton(
+                      label: 'Ingreso',
+                      icon: Icons.add_circle,
+                      onPressed: () => openAdd(context, type: TxType.income))),
+            ]),
+          ]),
+        ),
+        children: [
+          if (s.budgetLimit > 0) const _BudgetTile(),
+          SheetTitle('Movimientos',
+              trailing: s.txns.isEmpty
+                  ? null
+                  : Text('${s.txns.length}', style: Theme.of(context).textTheme.bodySmall)),
           if (s.txns.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 48),
+            const SizedBox(
+              height: 220,
               child: EmptyState(
                   icon: Icons.receipt_long_outlined,
-                  text: 'Aún no hay movimientos este mes.\nToca + para registrar el primero.'),
+                  text: 'Aún no hay movimientos este mes.\nToca Gasto o Ingreso para registrar el primero.'),
             )
           else
-            for (final t in s.txns) _TxnTile(t),
+            for (final e in groups.entries) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Tk.s5, Tk.s2, Tk.s5, Tk.s1),
+                child: Text(e.key, style: Theme.of(context).textTheme.bodySmall),
+              ),
+              for (final t in e.value) _TxnTile(t),
+            ],
         ],
       ),
     );
   }
 }
 
-class _Stat extends StatelessWidget {
-  final String label;
-  final int value;
-  final IconData icon;
-  final Color color;
-  const _Stat({required this.label, required this.value, required this.icon, required this.color});
+class _BudgetTile extends StatelessWidget {
+  const _BudgetTile();
 
   @override
-  Widget build(BuildContext context) => Expanded(
-        child: Row(children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(width: 6),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: Theme.of(context).textTheme.labelSmall),
-            Text(formatMoney(value), style: const TextStyle(fontWeight: FontWeight.w600)),
-          ]),
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final ratio = s.budgetSpent / s.budgetLimit;
+    final color = ratio > 1 ? Tk.danger : (ratio >= 0.8 ? Tk.warn : Tk.ink);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(Tk.s4, 0, Tk.s4, Tk.s3),
+      padding: const EdgeInsets.all(Tk.s4),
+      decoration: Tk.tile(color: Tk.chip),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text('Presupuesto del mes', style: Theme.of(context).textTheme.titleSmall),
+          Text(formatMoney(s.budgetLimit), style: Theme.of(context).textTheme.titleSmall),
         ]),
-      );
+        const SizedBox(height: Tk.s3),
+        Semantics(
+            label: 'Usado ${(ratio * 100).round()} por ciento del presupuesto',
+            child: LimitBar(ratio: ratio, color: color)),
+        const SizedBox(height: Tk.s2),
+        Text('Gastado ${formatMoney(s.budgetSpent)}', style: Theme.of(context).textTheme.bodySmall),
+      ]),
+    );
+  }
 }
 
 class _TxnTile extends StatelessWidget {
@@ -96,46 +128,69 @@ class _TxnTile extends StatelessWidget {
     final s = context.read<AppState>();
     final cat = s.category(t.categoryId);
     final isExpense = t.type == TxType.expense;
-    return Dismissible(
-      key: ValueKey('tx${t.id}'),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        color: Theme.of(context).colorScheme.errorContainer,
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        child: const Icon(Icons.delete_outline),
-      ),
-      onDismissed: (_) {
-        s.deleteTxn(t.id!);
-        ScaffoldMessenger.of(context)
-          ..clearSnackBars()
-          ..showSnackBar(SnackBar(
-            content: const Text('Movimiento eliminado'),
-            action: SnackBarAction(
-                label: 'Deshacer',
-                onPressed: () => s.saveTxn(Txn(
-                    amount: t.amount,
-                    type: t.type,
-                    categoryId: t.categoryId,
-                    date: t.date,
-                    note: t.note))),
-          ));
-      },
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: (cat?.colorValue ?? Colors.grey).withValues(alpha: 0.18),
-          child: Icon(cat?.iconData ?? Icons.category, color: cat?.colorValue),
+    final text = Theme.of(context).textTheme;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Tk.s4, vertical: Tk.s1),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(Tk.rTile),
+        child: Dismissible(
+          key: ValueKey('tx${t.id}'),
+          direction: DismissDirection.endToStart,
+          background: Container(
+            color: Tk.danger,
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.only(right: Tk.s6),
+            child: const Icon(Icons.delete_outline, color: Colors.white),
+          ),
+          onDismissed: (_) {
+            s.deleteTxn(t.id!);
+            ScaffoldMessenger.of(context)
+              ..clearSnackBars()
+              ..showSnackBar(SnackBar(
+                content: const Text('Movimiento eliminado'),
+                action: SnackBarAction(
+                    label: 'Deshacer',
+                    textColor: Tk.income,
+                    onPressed: () => s.saveTxn(Txn(
+                        amount: t.amount,
+                        type: t.type,
+                        categoryId: t.categoryId,
+                        date: t.date,
+                        note: t.note))),
+              ));
+          },
+          child: Material(
+            color: Tk.surface,
+            child: InkWell(
+              onTap: () => openAdd(context, editing: t),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 68),
+                padding: const EdgeInsets.symmetric(horizontal: Tk.s3, vertical: Tk.s3),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(Tk.rTile),
+                  border: Border.all(color: Tk.line),
+                ),
+                child: Row(children: [
+                  CategoryDot(cat),
+                  const SizedBox(width: Tk.s3),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(t.note.isNotEmpty ? t.note : (cat?.name ?? 'Sin categoría'),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: text.titleSmall),
+                      if (t.note.isNotEmpty)
+                        Text(cat?.name ?? '', style: text.bodySmall),
+                    ]),
+                  ),
+                  const SizedBox(width: Tk.s2),
+                  Text('${isExpense ? '-' : '+'}${formatMoney(t.amount)}',
+                      style: text.titleSmall?.copyWith(
+                          color: isExpense ? Tk.ink : Tk.incomeText)),
+                ]),
+              ),
+            ),
+          ),
         ),
-        title: Text(t.note.isNotEmpty ? t.note : (cat?.name ?? 'Sin categoría')),
-        subtitle: Text('${cat?.name ?? ''} · ${DateFormat('d MMM', 'es_CO').format(t.date)}'),
-        trailing: Text(
-          '${isExpense ? '-' : '+'}${formatMoney(t.amount)}',
-          style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: isExpense ? Colors.red.shade600 : Colors.green.shade700),
-        ),
-        onTap: () => Navigator.push(
-            context, MaterialPageRoute(builder: (_) => AddScreen(editing: t))),
       ),
     );
   }

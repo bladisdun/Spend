@@ -7,10 +7,10 @@ import 'package:sqflite/sqflite.dart';
 
 import 'data/app_state.dart';
 import 'data/repo.dart';
-import 'ui/add_screen.dart';
 import 'ui/budgets_screen.dart';
 import 'ui/home_screen.dart';
 import 'ui/summary_screen.dart';
+import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,15 +28,8 @@ class GastosApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Gastos',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorSchemeSeed: const Color(0xFF00897B),
-          useMaterial3: true,
-        ),
-        darkTheme: ThemeData(
-          colorSchemeSeed: const Color(0xFF00897B),
-          brightness: Brightness.dark,
-          useMaterial3: true,
-        ),
+        theme: buildTheme(),
+        themeMode: ThemeMode.light,
         locale: const Locale('es', 'CO'),
         supportedLocales: const [Locale('es', 'CO'), Locale('es')],
         localizationsDelegates: const [
@@ -63,11 +56,6 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) => Scaffold(
         body: IndexedStack(index: _tab, children: _pages),
-        floatingActionButton: FloatingActionButton(
-          onPressed: () => Navigator.push(
-              context, MaterialPageRoute(builder: (_) => const AddScreen())),
-          child: const Icon(Icons.add),
-        ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tab,
           onDestinationSelected: (i) => setState(() => _tab = i),
