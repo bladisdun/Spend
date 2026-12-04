@@ -113,7 +113,7 @@ class SheetPage extends StatelessWidget {
               color: Tk.surface,
               borderRadius: BorderRadius.vertical(top: Radius.circular(Tk.rSheet)),
             ),
-            padding: const EdgeInsets.only(bottom: Tk.s8),
+            padding: EdgeInsets.only(bottom: Tk.s8 + MediaQuery.paddingOf(context).bottom),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Center(
                 child: Container(

@@ -31,8 +31,7 @@ void main() {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
 
-  Finder nav(String label) =>
-      find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+  Finder nav(String label) => find.byTooltip(label);
 
   testWidgets('registrar un gasto y verlo en Inicio, Resumen y Presupuestos', (tester) async {
     final state = await _boot(tester);

@@ -124,8 +124,7 @@ void main() {
       });
     }
 
-    Finder nav(String label) => find.descendant(
-        of: find.byType(NavigationBar), matching: find.text(label));
+    Finder nav(String label) => find.byTooltip(label);
 
     await shot('1_inicio');
     await tester.tap(find.text('Ocultar saldo'));

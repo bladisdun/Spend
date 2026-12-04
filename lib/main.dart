@@ -14,6 +14,7 @@ import 'data/reminders.dart';
 import 'data/repo.dart';
 import 'data/widget_publisher.dart';
 import 'ui/budgets_screen.dart';
+import 'ui/floating_nav.dart';
 import 'ui/home_screen.dart';
 import 'ui/recurring_screen.dart';
 import 'ui/summary_screen.dart';
@@ -110,15 +111,16 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Widget build(BuildContext context) => ValueListenableBuilder<int>(
         valueListenable: shellTab,
         builder: (context, tab, _) => Scaffold(
+          extendBody: true,
           body: IndexedStack(index: tab, children: _pages),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: tab,
-            onDestinationSelected: (i) => shellTab.value = i,
-            destinations: const [
-              NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
-              NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Carteras'),
-              NavigationDestination(icon: Icon(Icons.pie_chart_outline), selectedIcon: Icon(Icons.pie_chart), label: 'Resumen'),
-              NavigationDestination(icon: Icon(Icons.flag_outlined), selectedIcon: Icon(Icons.flag), label: 'Presupuestos'),
+          bottomNavigationBar: FloatingNavBar(
+            selected: tab,
+            onSelected: (i) => shellTab.value = i,
+            items: const [
+              NavItem(Icons.home_outlined, Icons.home, 'Inicio'),
+              NavItem(Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Carteras'),
+              NavItem(Icons.pie_chart_outline, Icons.pie_chart, 'Resumen'),
+              NavItem(Icons.flag_outlined, Icons.flag, 'Presupuestos'),
             ],
           ),
         ),
