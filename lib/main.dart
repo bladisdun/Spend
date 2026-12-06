@@ -14,9 +14,11 @@ import 'data/reminders.dart';
 import 'data/repo.dart';
 import 'data/widget_publisher.dart';
 import 'ui/budgets_screen.dart';
+import 'ui/fade_indexed_stack.dart';
 import 'ui/floating_nav.dart';
 import 'ui/home_screen.dart';
 import 'ui/recurring_screen.dart';
+import 'ui/shopping_screen.dart';
 import 'ui/summary_screen.dart';
 import 'ui/shell_nav.dart';
 import 'ui/theme.dart';
@@ -80,6 +82,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WalletsScreen(),
     SummaryScreen(),
     BudgetsScreen(),
+    ShoppingScreen(),
   ];
 
   @override
@@ -112,7 +115,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         valueListenable: shellTab,
         builder: (context, tab, _) => Scaffold(
           extendBody: true,
-          body: IndexedStack(index: tab, children: _pages),
+          body: FadeIndexedStack(index: tab, children: _pages),
           bottomNavigationBar: FloatingNavBar(
             selected: tab,
             onSelected: (i) => shellTab.value = i,
@@ -121,6 +124,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
               NavItem(Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Carteras'),
               NavItem(Icons.pie_chart_outline, Icons.pie_chart, 'Resumen'),
               NavItem(Icons.flag_outlined, Icons.flag, 'Presupuestos'),
+              NavItem(Icons.shopping_cart_outlined, Icons.shopping_cart, 'Compras'),
             ],
           ),
         ),

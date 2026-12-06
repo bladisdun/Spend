@@ -39,6 +39,7 @@ class AppState extends ChangeNotifier {
   List<MonthTotal> history = [];
 
   List<Recurring> recurrings = [];
+  List<ShoppingItem> shopping = [];
   bool _askedNotificationPermission = false;
 
   List<Wallet> wallets = [];
@@ -180,6 +181,51 @@ class AppState extends ChangeNotifier {
   int get yearlyCommitted =>
       (activeRecurrings.fold<double>(0, (a, r) => a + monthlyCost(r)) * 12).round();
 
+  // ---- Lista de compras ----
+  List<ShoppingItem> get toBuy => shopping.where((i) => !i.checked).toList();
+  List<ShoppingItem> get inCart => shopping.where((i) => i.checked).toList();
+  int get toBuyTotal => toBuy.fold(0, (a, i) => a + (i.price ?? 0));
+  int get inCartTotal => inCart.fold(0, (a, i) => a + (i.price ?? 0));
+
+  Future<void> saveShopping(ShoppingItem i) async {
+    if (i.id == null) {
+      await repo.addShopping(i);
+    } else {
+      await repo.updateShopping(i);
+    }
+    await load();
+  }
+
+  Future<void> deleteShopping(int id) async {
+    await repo.deleteShopping(id);
+    await load();
+  }
+
+  Future<void> clearCart() async {
+    await repo.clearShopping(onlyChecked: true);
+    await load();
+  }
+
+  /// Convierte lo que hay en el carrito en un gasto y lo saca de la lista.
+  Future<void> checkout({
+    required int amount,
+    required int categoryId,
+    required int pocketId,
+    String note = 'Compras',
+    DateTime? date,
+  }) async {
+    await repo.checkoutShopping(Txn(
+      amount: amount,
+      type: TxType.expense,
+      categoryId: categoryId,
+      pocketId: pocketId,
+      date: date ?? DateTime.now(),
+      note: note,
+    ));
+    lastPocketId = pocketId;
+    await load();
+  }
+
   // ---- Categorías ----
   Category? category(int? id) {
     if (id == null) return null;
@@ -218,6 +264,7 @@ class AppState extends ChangeNotifier {
     yieldTotals = await repo.yieldTotals();
     monthYield = await repo.yieldBetween(month, nextMonth(month));
     recurrings = await repo.recurrings();
+    shopping = await repo.shoppingItems();
     final all = await repo.rates();
     rates = {};
     for (final r in all) {

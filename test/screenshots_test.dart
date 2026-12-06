@@ -103,6 +103,17 @@ void main() {
       await sub('Gimnasio', 95000, 'Salud', nuMain, Frequency.monthly, -1);
       await sub('Seguro del carro', 1800000, 'Transporte', nuMain, Frequency.yearly, 20);
 
+      for (final e in [
+        ('Leche deslactosada', 2, 11000, false),
+        ('Arroz', 1, 9500, false),
+        ('Huevos x30', 1, 18000, false),
+        ('Detergente', 1, 24000, true),
+        ('Papel higiénico', 1, 21000, true),
+      ]) {
+        await repo.addShopping(ShoppingItem(
+            name: e.$1, qty: e.$2, price: e.$3, checked: e.$4, created: DateTime.now()));
+      }
+
       state = AppState(repo);
       await state.init();
     });
@@ -179,6 +190,13 @@ void main() {
     await shot('4_resumen');
     await tester.tap(nav('Presupuestos'));
     await shot('5_presupuestos');
+
+    await tester.tap(nav('Compras'));
+    await shot('10_compras');
+    await tester.tap(find.textContaining('Registrar compra').first);
+    await shot('10b_registrar_compra');
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
 
     await tester.tap(nav('Inicio'));
     await tester.pumpAndSettle();

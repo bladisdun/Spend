@@ -164,4 +164,44 @@ void main() {
     expect(state.dueRecurrings, isEmpty);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('lista de compras: agregar, poner en el carrito y registrar la compra', (tester) async {
+    final state = await _boot(tester);
+    await tester.tap(nav('Compras'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Escribe arriba lo que necesitas comprar'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'Leche');
+    await tester.tap(find.byTooltip('Agregar a la lista'));
+    await _settleDb(tester);
+    expect(state.shopping.single.name, 'Leche');
+
+    await tester.tap(find.byType(Checkbox).first);
+    await _settleDb(tester);
+    expect(state.inCart.length, 1);
+
+    await tester.tap(find.text('Registrar compra'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '8500');
+    await tester.tap(find.widgetWithText(FilledButton, 'Registrar'));
+    await _settleDb(tester);
+
+    expect(state.expense, 8500);
+    expect(state.shopping, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cambiar de pestaña conserva el estado de cada pantalla', (tester) async {
+    await _boot(tester);
+    await tester.tap(nav('Compras'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Pendiente de enviar');
+    await tester.tap(nav('Resumen'));
+    await tester.pumpAndSettle();
+    await tester.tap(nav('Compras'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pendiente de enviar'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

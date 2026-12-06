@@ -6,7 +6,7 @@ import 'models.dart';
 import 'recurring.dart';
 import 'yield.dart';
 
-const schemaVersion = 3;
+const schemaVersion = 4;
 
 const _incomeSign = "CASE type WHEN 'income' THEN amount ELSE -amount END";
 
@@ -38,6 +38,16 @@ Future<void> _createWalletTables(DatabaseExecutor db) async {
     day INTEGER NOT NULL,
     amount REAL NOT NULL,
     PRIMARY KEY(pocket_id, day))''');
+}
+
+Future<void> _createShoppingTable(DatabaseExecutor db) async {
+  await db.execute('''CREATE TABLE shopping(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    qty INTEGER NOT NULL DEFAULT 1,
+    price INTEGER,
+    checked INTEGER NOT NULL DEFAULT 0,
+    created INTEGER NOT NULL)''');
 }
 
 Future<void> _createRecurringTable(DatabaseExecutor db) async {
@@ -95,6 +105,7 @@ Future<void> _onCreate(Database db, int v) async {
     type TEXT NOT NULL)''');
   await _createWalletTables(db);
   await _createRecurringTable(db);
+  await _createShoppingTable(db);
   await _createTransactionsTable(db, 'transactions');
   await db.execute('CREATE INDEX idx_tx_date ON transactions(date)');
   await db.execute('''CREATE TABLE budgets(
@@ -140,6 +151,9 @@ Future<void> _onUpgrade(Database db, int from, int to) async {
     if (!cols.any((c) => c['name'] == 'recurring_id')) {
       await db.execute('ALTER TABLE transactions ADD COLUMN recurring_id INTEGER');
     }
+  }
+  if (from < 4) {
+    await _createShoppingTable(db);
   }
 }
 
@@ -296,6 +310,28 @@ class Repo {
       db.delete('transactions', where: 'id = ?', whereArgs: [id]);
 
   // ---- Recurrentes y suscripciones ----
+  // ---- Lista de compras ----
+  Future<List<ShoppingItem>> shoppingItems() async =>
+      (await db.query('shopping', orderBy: 'checked, id')).map(ShoppingItem.fromMap).toList();
+
+  Future<int> addShopping(ShoppingItem i) => db.insert('shopping', i.toMap()..remove('id'));
+
+  Future<void> updateShopping(ShoppingItem i) =>
+      db.update('shopping', i.toMap(), where: 'id = ?', whereArgs: [i.id]);
+
+  Future<void> deleteShopping(int id) => db.delete('shopping', where: 'id = ?', whereArgs: [id]);
+
+  Future<void> clearShopping({bool onlyChecked = false}) =>
+      db.delete('shopping', where: onlyChecked ? 'checked = 1' : null);
+
+  /// Registra la compra como un gasto y quita del listado lo que estaba en el carrito.
+  Future<void> checkoutShopping(Txn expense) async {
+    await db.transaction((tx) async {
+      await tx.insert('transactions', expense.toMap()..remove('id'));
+      await tx.delete('shopping', where: 'checked = 1');
+    });
+  }
+
   Future<List<Recurring>> recurrings() async =>
       (await db.query('recurring', orderBy: 'next_due, id')).map(Recurring.fromMap).toList();
 
@@ -486,6 +522,7 @@ class Repo {
       'transactions': await db.query('transactions'),
       'budgets': await db.query('budgets'),
       'recurring': await db.query('recurring'),
+      'shopping': await db.query('shopping'),
     });
   }
 
@@ -514,7 +551,7 @@ class Repo {
 
     await db.transaction((tx) async {
       for (final t in [
-        'budgets', 'transactions', 'recurring', 'yields', 'rates', 'pockets', 'wallets', 'categories'
+        'budgets', 'transactions', 'recurring', 'shopping', 'yields', 'rates', 'pockets', 'wallets', 'categories'
       ]) {
         await tx.delete(t);
       }
@@ -541,6 +578,11 @@ class Repo {
       if (data['recurring'] is List) {
         for (final r in data['recurring'] as List) {
           await tx.insert('recurring', row(r));
+        }
+      }
+      if (data['shopping'] is List) {
+        for (final r in data['shopping'] as List) {
+          await tx.insert('shopping', row(r));
         }
       }
       for (final r in data['transactions'] as List) {

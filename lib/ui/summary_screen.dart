@@ -55,7 +55,7 @@ class SummaryScreen extends StatelessWidget {
           const SheetTitle('Gastos por categoría'),
           if (entries.isEmpty)
             const SizedBox(
-                height: 160,
+                height: 220,
                 child: EmptyState(
                     icon: Icons.pie_chart_outline,
                     text: 'Sin gastos este mes.\nCuando registres uno, lo verás aquí.'))

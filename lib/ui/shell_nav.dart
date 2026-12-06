@@ -6,6 +6,7 @@ class ShellTab {
   static const wallets = 1;
   static const summary = 2;
   static const budgets = 3;
+  static const shopping = 4;
 }
 
 final ValueNotifier<int> shellTab = ValueNotifier<int>(ShellTab.home);

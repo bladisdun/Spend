@@ -350,6 +350,53 @@ class Recurring {
       );
 }
 
+/// Artículo de la lista de compras. [price] es el precio estimado de toda la línea.
+class ShoppingItem {
+  final int? id;
+  final String name;
+  final int qty;
+  final int? price;
+  final bool checked; // ya está en el carrito
+  final DateTime created;
+
+  const ShoppingItem({
+    this.id,
+    required this.name,
+    this.qty = 1,
+    this.price,
+    this.checked = false,
+    required this.created,
+  });
+
+  ShoppingItem copyWith({String? name, int? qty, int? price, bool clearPrice = false, bool? checked}) =>
+      ShoppingItem(
+        id: id,
+        name: name ?? this.name,
+        qty: qty ?? this.qty,
+        price: clearPrice ? null : (price ?? this.price),
+        checked: checked ?? this.checked,
+        created: created,
+      );
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'name': name,
+        'qty': qty,
+        'price': price,
+        'checked': checked ? 1 : 0,
+        'created': created.millisecondsSinceEpoch,
+      };
+
+  factory ShoppingItem.fromMap(Map<String, Object?> m) => ShoppingItem(
+        id: m['id'] as int,
+        name: m['name'] as String,
+        qty: (m['qty'] as int?) ?? 1,
+        price: m['price'] as int?,
+        checked: (m['checked'] as int) == 1,
+        created: DateTime.fromMillisecondsSinceEpoch(m['created'] as int),
+      );
+}
+
 class MonthTotal {
   final DateTime month;
   final int income;

@@ -38,39 +38,61 @@ class FloatingNavBar extends StatelessWidget {
                 BoxShadow(color: Color(0x0F111114), blurRadius: 4, offset: Offset(0, 1)),
               ],
             ),
-            child: Row(children: [
-              for (var i = 0; i < items.length; i++)
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    selected: i == selected,
-                    label: items[i].label,
-                    excludeSemantics: true,
-                    child: Tooltip(
-                      message: items[i].label,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(28),
-                        onTap: () => onSelected(i),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          curve: Curves.easeOut,
-                          decoration: BoxDecoration(
-                            color: i == selected ? const Color(0xFFEEEFF3) : Colors.transparent,
+            child: LayoutBuilder(builder: (context, c) {
+              final n = items.length;
+              final w = c.maxWidth / n;
+              return Stack(children: [
+                // El óvalo activo se desliza de un ícono al siguiente (una sola pieza).
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 280),
+                  curve: Curves.easeOutCubic,
+                  left: selected * w,
+                  top: 0,
+                  bottom: 0,
+                  width: w,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEEEFF3),
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                  ),
+                ),
+                Row(children: [
+                  for (var i = 0; i < n; i++)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: i == selected,
+                        label: items[i].label,
+                        excludeSemantics: true,
+                        child: Tooltip(
+                          message: items[i].label,
+                          child: InkResponse(
+                            highlightShape: BoxShape.rectangle,
                             borderRadius: BorderRadius.circular(28),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              i == selected ? items[i].selectedIcon : items[i].icon,
-                              size: 28,
-                              color: i == selected ? Tk.ink : Tk.inkSoft,
+                            radius: 32,
+                            onTap: () => onSelected(i),
+                            child: SizedBox.expand(
+                              child: Center(
+                                child: AnimatedScale(
+                                  duration: const Duration(milliseconds: 220),
+                                  curve: Curves.easeOutBack,
+                                  scale: i == selected ? 1.0 : 0.92,
+                                  child: Icon(
+                                    i == selected ? items[i].selectedIcon : items[i].icon,
+                                    size: 28,
+                                    color: i == selected ? Tk.ink : Tk.inkSoft,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-            ]),
+                ]),
+              ]);
+            }),
           ),
         ),
       );

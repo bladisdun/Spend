@@ -11,6 +11,7 @@ App móvil (Flutter) para llevar tus gastos personales. Todo se guarda en el tel
   - Tarjeta **"Por pagar este mes"** en Inicio y acceso desde Presupuestos.
   - Lo pendiente se suma a cada presupuesto por categoría y avisa si te vas a pasar.
   - **Recordatorios** locales antes del cobro (por defecto 2 días antes, ajustable por suscripción). Son aproximados: Android puede retrasarlos unos minutos.
+- **Lista de compras**: agrega artículos con cantidad y precio estimado, ponlos en el carrito y registra la compra como un gasto con un toque.
 - **Resumen** con gráficos por mes y **presupuestos** por categoría.
 - **Respaldo** exportable/importable en JSON.
 
